@@ -17,3 +17,7 @@ npm-debug.log*
 .DS_Store
 tmp/
 .vanguard-tmp/
+
+# Sibling Git repositories stored locally in workspace
+Vanguard-CI-GitOps/
+jenkins-shared-library/
