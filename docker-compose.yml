@@ -4,6 +4,11 @@ services:
     restart: unless-stopped
     volumes:
       - mongo_data:/data/db
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -17,6 +22,11 @@ services:
     restart: unless-stopped
     volumes:
       - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -51,12 +61,16 @@ services:
       dockerfile: api/Dockerfile
     ports:
       - "4000:4000"
+    networks:
+      default:
+        aliases:
+          - vanguard-api
     environment:
       NODE_ENV: production
       PORT: 4000
       MONGO_URI: mongodb://mongo:27017/vanguard
       REDIS_URL: redis://redis:6379
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:8088,http://localhost:5173}
       DEMO_MODE: ${DEMO_MODE:-true}
       EMBEDDED_WORKER: ${EMBEDDED_WORKER:-false}
       SANDBOX_MODE: ${SANDBOX_MODE:-inline}
@@ -70,6 +84,23 @@ services:
       WEBHOOK_RATE_LIMIT: ${WEBHOOK_RATE_LIMIT:-60}
       DEMO_RATE_LIMIT: ${DEMO_RATE_LIMIT:-10}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 512M
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     depends_on:
       mongo:
         condition: service_healthy
@@ -110,6 +141,23 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     group_add:
       - "${DOCKER_GID:-0}"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4100/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     depends_on:
       mongo:
         condition: service_healthy
@@ -117,6 +165,31 @@ services:
         condition: service_healthy
       sandbox-build:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports:
+      - "${CLIENT_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
