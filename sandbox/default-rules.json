@@ -1,0 +1,123 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "CWE-78-CMD-INJECTION",
+      "cwe": "CWE-78",
+      "title": "OS Command Injection",
+      "severity": "CRITICAL",
+      "languages": ["javascript", "typescript", "python", "php"],
+      "patterns": [
+        "child_process\\.(exec|execSync|spawn|spawnSync)\\s*\\(",
+        "\\b(exec|execSync|spawn|spawnSync)\\s*\\(",
+        "os\\.system\\s*\\(",
+        "subprocess\\.(run|Popen|call|check_output)\\s*\\(",
+        "(shell_exec|passthru)\\s*\\(",
+        "\\bsystem\\s*\\(",
+        "\\beval\\s*\\("
+      ],
+      "negatives": [
+        "execFile\\s*\\(",
+        "execFileSync\\s*\\(",
+        "shell\\s*:\\s*false",
+        "shell\\s*=\\s*False"
+      ],
+      "remediation": "Avoid invoking a system shell with untrusted input. Use parameterized APIs such as child_process.execFile/spawn with shell:false (or Python subprocess.run with an argument list and shell=False) and strictly validate arguments against an allowlist.",
+      "patchTemplate": "// Replace shell execution with parameterized execFile\nconst { execFileSync } = require('child_process');\nexecFileSync('{{cmd}}', [validatedArg], { shell: false });"
+    },
+    {
+      "id": "CWE-89-SQL-NOSQL-INJECTION",
+      "cwe": "CWE-89",
+      "title": "SQL / NoSQL Injection",
+      "severity": "HIGH",
+      "languages": ["javascript", "typescript", "python", "php"],
+      "patterns": [
+        "\\.(query|execute|raw)\\s*\\(",
+        "\\$(where|regex)\\b",
+        "\\.(find|findOne|findOneAndUpdate|deleteMany|updateMany)\\s*\\("
+      ],
+      "negatives": [
+        "\\$\\d+",
+        "\\?\\s*,\\s*\\["
+      ],
+      "remediation": "Use parameterized queries or prepared statements instead of string concatenation or template interpolation. For MongoDB/Mongoose, never pass raw req.body/req.query objects or user-controlled $where/$regex operators directly into queries; validate and coerce fields explicitly.",
+      "patchTemplate": "// Use parameterized query placeholders\nawait db.query('SELECT * FROM users WHERE id = $1', [String(req.query.id)]);"
+    },
+    {
+      "id": "CWE-79-XSS",
+      "cwe": "CWE-79",
+      "title": "Cross-Site Scripting (XSS)",
+      "severity": "MEDIUM",
+      "languages": ["javascript", "typescript", "jsx", "tsx", "html"],
+      "patterns": [
+        "\\.innerHTML\\s*=",
+        "document\\.write\\s*\\(",
+        "dangerouslySetInnerHTML\\s*[:=]",
+        "res\\.(send|write)\\s*\\("
+      ],
+      "negatives": [
+        "DOMPurify\\.sanitize",
+        "textContent\\s*=",
+        "escapeHtml\\s*\\("
+      ],
+      "remediation": "Use safe text rendering (textContent or React JSX auto-escaping) instead of innerHTML or document.write. If rendering HTML is strictly required, sanitize with DOMPurify, and return structured JSON (res.json) or escaped output from Express handlers.",
+      "patchTemplate": "// Use textContent or sanitize HTML before rendering\nelement.textContent = userInput;"
+    },
+    {
+      "id": "CWE-798-HARDCODED-SECRETS",
+      "cwe": "CWE-798",
+      "title": "Hardcoded Credentials or Secret Key",
+      "severity": "HIGH",
+      "languages": ["javascript", "typescript", "python", "php", "yaml", "json", "env"],
+      "patterns": [
+        "AKIA[0-9A-Z]{16}",
+        "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+        "gh[pousr]_[A-Za-z0-9]{36,}",
+        "(password|passwd|secret|api_key|apikey|api-key|token|auth_token)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]"
+      ],
+      "negatives": [
+        "process\\.env\\.",
+        "os\\.environ",
+        "getenv\\s*\\("
+      ],
+      "remediation": "Remove hardcoded secrets from source code immediately, revoke/rotate any exposed credentials, and inject secrets at runtime via environment variables or a secrets manager.",
+      "patchTemplate": "// Load secret from environment variable\nconst apiKey = process.env.API_KEY;"
+    },
+    {
+      "id": "CWE-22-PATH-TRAVERSAL",
+      "cwe": "CWE-22",
+      "title": "Path Traversal",
+      "severity": "HIGH",
+      "languages": ["javascript", "typescript", "python", "php"],
+      "patterns": [
+        "fs\\.(readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync|readdir|readdirSync)\\s*\\(",
+        "path\\.(join|resolve)\\s*\\(",
+        "\\bopen\\s*\\("
+      ],
+      "negatives": [
+        "path\\.basename\\s*\\(",
+        "startsWith\\s*\\(\\s*BASE_DIR"
+      ],
+      "remediation": "Canonicalize untrusted paths with path.resolve() against a fixed base directory and verify the resolved path starts with the base directory + path.sep (or use path.basename() for single filenames).",
+      "patchTemplate": "// Enforce base directory containment\nconst safePath = path.resolve(BASE_DIR, path.basename(String(req.query.file)));\nif (!safePath.startsWith(BASE_DIR + path.sep)) throw new Error('Invalid path');"
+    },
+    {
+      "id": "CWE-639-BROKEN-ACCESS-CONTROL",
+      "cwe": "CWE-639",
+      "title": "Missing Tenant / Owner Authorization Check (Heuristic)",
+      "severity": "MEDIUM",
+      "languages": ["javascript", "typescript"],
+      "patterns": [
+        "\\.(findById|findByIdAndUpdate|findByIdAndDelete|findByPk|findOne)\\s*\\("
+      ],
+      "negatives": [
+        "tenantId",
+        "ownerId",
+        "orgId",
+        "userId"
+      ],
+      "remediation": "Scope record lookups and mutations to the authenticated tenant or owner (e.g., Model.findOne({ _id: req.params.id, tenantId: req.tenant._id })) to prevent Insecure Direct Object Reference (IDOR).",
+      "patchTemplate": "// Scope query by authenticated tenantId\nconst item = await Model.findOne({ _id: req.params.id, tenantId: req.tenant._id });"
+    }
+  ]
+}

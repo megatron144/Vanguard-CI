@@ -1,0 +1,25 @@
+{
+  "name": "vanguard-worker",
+  "version": "1.0.0",
+  "description": "Vanguard-CI security scanning worker, CWE engine, sandbox driver, and Gemini LLM router",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "bullmq": "^5.34.3",
+    "dockerode": "^4.0.2",
+    "dotenv": "^16.4.7",
+    "ioredis": "^5.4.2",
+    "mongoose": "^8.9.5",
+    "pino": "^9.6.0",
+    "prom-client": "^15.1.3",
+    "zod": "^3.24.1"
+  }
+}

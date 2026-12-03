@@ -1,0 +1,18 @@
+diff --git a/src/routes/diag.js b/src/routes/diag.js
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/routes/diag.js
++++ b/src/routes/diag.js
+@@ -10,6 +10,13 @@ const express = require('express');
+ const router = express.Router();
+ const { execFileSync } = require('child_process');
+ 
++router.get('/ping', (req, res) => {
++  const host = req.query.host;
++  const child = require('child_process');
++  const out = child.execSync('ping -c 1 ' + host);
++  res.json({ output: out.toString() });
++});
++
+ router.get('/health', (_req, res) => {
+   res.json({ ok: true });
+ });

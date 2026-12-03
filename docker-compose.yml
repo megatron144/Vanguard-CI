@@ -1,0 +1,124 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  sandbox-build:
+    image: debarr/vanguard-sandbox:latest
+    build:
+      context: ./sandbox
+      dockerfile: Dockerfile
+    command: ["--help"]
+    restart: "no"
+
+  seed:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    command: ["node", "scripts/seed.js"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/vanguard
+      DEMO_API_KEY: ${DEMO_API_KEY:-}
+      DEMO_WEBHOOK_SECRET: ${DEMO_WEBHOOK_SECRET:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      MONGO_URI: mongodb://mongo:27017/vanguard
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      EMBEDDED_WORKER: ${EMBEDDED_WORKER:-false}
+      SANDBOX_MODE: ${SANDBOX_MODE:-inline}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me-admin-token-demo}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL_FLASH: ${GEMINI_MODEL_FLASH:-gemini-2.5-flash}
+      GEMINI_MODEL_PRO: ${GEMINI_MODEL_PRO:-gemini-2.5-pro}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-8000}
+      COMPLEXITY_PRO_THRESHOLD: ${COMPLEXITY_PRO_THRESHOLD:-60}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-86400}
+      WEBHOOK_RATE_LIMIT: ${WEBHOOK_RATE_LIMIT:-60}
+      DEMO_RATE_LIMIT: ${DEMO_RATE_LIMIT:-10}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    ports:
+      - "4100:4100"
+    environment:
+      NODE_ENV: production
+      WORKER_METRICS_PORT: 4100
+      MONGO_URI: mongodb://mongo:27017/vanguard
+      REDIS_URL: redis://redis:6379
+      SANDBOX_MODE: ${SANDBOX_MODE:-docker}
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-debarr/vanguard-sandbox:latest}
+      SANDBOX_TIMEOUT_MS: ${SANDBOX_TIMEOUT_MS:-30000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL_FLASH: ${GEMINI_MODEL_FLASH:-gemini-2.5-flash}
+      GEMINI_MODEL_PRO: ${GEMINI_MODEL_PRO:-gemini-2.5-pro}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-8000}
+      COMPLEXITY_PRO_THRESHOLD: ${COMPLEXITY_PRO_THRESHOLD:-60}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-86400}
+      MAX_REPO_MB: ${MAX_REPO_MB:-25}
+      MAX_FILES: ${MAX_FILES:-500}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      # Mounting the Docker socket allows spawning hardened ephemeral sandbox containers.
+      # For production deployments, use a filtered Docker socket proxy (e.g., Tecnativa/docker-socket-proxy)
+      # or migrate to Kubernetes with Kata/gVisor-isolated per-scan Jobs.
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-0}"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sandbox-build:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  redis_data:
